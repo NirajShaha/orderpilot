@@ -31,6 +31,10 @@ docker compose ps
 |---|---|---|---|
 | orderpilot-postgres | postgres:17-alpine | 5432 | auth, order, inventory, payment, notification (one database each) |
 | orderpilot-mysql | mysql:8.4 | 3306 | catalog (`orderpilot_catalog`) |
+| orderpilot-redis | redis:7.4-alpine | 6379 | cache, rate limits, locks, idempotency keys |
+| orderpilot-rabbitmq | rabbitmq:4-management-alpine | 5672 (AMQP), 15672 (UI) | delayed order expiry, retries, dead-letter queues |
+
+RabbitMQ management UI: http://localhost:15672 (`orderpilot` / `orderpilot`).
 
 `docker compose down` stops the containers and keeps data volumes; `docker compose down -v` also deletes local data.
 The credentials in `docker-compose.yml` (`orderpilot` / `orderpilot`) are for local development only.
