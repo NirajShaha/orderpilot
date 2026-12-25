@@ -34,6 +34,7 @@ docker compose ps
 | orderpilot-redis | redis:7.4-alpine | 6379 | cache, rate limits, locks, idempotency keys |
 | orderpilot-rabbitmq | rabbitmq:4-management-alpine | 5672 (AMQP), 15672 (UI) | delayed order expiry, retries, dead-letter queues |
 | orderpilot-rustfs | rustfs/rustfs:1.1.0 | 9000 (S3 API), 9001 (console) | product images, invoice PDFs, presigned URLs |
+| orderpilot-kafka | apache/kafka:4.4.0 | 9092 | Kafka in KRaft mode (order saga events) |
 
 RabbitMQ management UI: http://localhost:15672 (`orderpilot` / `orderpilot`).
 RustFS console: http://localhost:9001 (`orderpilot` / `orderpilot`).
