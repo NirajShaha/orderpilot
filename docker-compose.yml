@@ -1,0 +1,42 @@
+name: orderpilot
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: orderpilot-postgres
+    environment:
+      POSTGRES_USER: orderpilot
+      POSTGRES_PASSWORD: orderpilot
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orderpilot -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mysql:
+    image: mysql:8.4
+    container_name: orderpilot-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: orderpilot
+      MYSQL_DATABASE: orderpilot_catalog
+      MYSQL_USER: orderpilot
+      MYSQL_PASSWORD: orderpilot
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  postgres-data:
+  mysql-data:
