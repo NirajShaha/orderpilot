@@ -19,3 +19,18 @@ Event-driven order, inventory and fulfillment platform.
 | payment-service | 8085 | Mock payment provider |
 | notification-service | 8086 | Emails / notifications |
 | ai-service | 8087 | AI assistant (Spring AI) |
+
+## Local infrastructure (Docker)
+
+```powershell
+docker compose up -d
+docker compose ps
+```
+
+| Container | Image | Port | Used by |
+|---|---|---|---|
+| orderpilot-postgres | postgres:17-alpine | 5432 | auth, order, inventory, payment, notification (one database each) |
+| orderpilot-mysql | mysql:8.4 | 3306 | catalog (`orderpilot_catalog`) |
+
+`docker compose down` stops the containers and keeps data volumes; `docker compose down -v` also deletes local data.
+The credentials in `docker-compose.yml` (`orderpilot` / `orderpilot`) are for local development only.
