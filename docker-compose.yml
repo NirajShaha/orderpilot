@@ -69,8 +69,33 @@ services:
       retries: 12
       start_period: 20s
 
+  rustfs:
+    image: rustfs/rustfs:1.1.0
+    container_name: orderpilot-rustfs
+    command: ["/data"]
+    environment:
+      RUSTFS_ACCESS_KEY: orderpilot
+      RUSTFS_SECRET_KEY: orderpilot
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_OBS_LOGGER_LEVEL: error
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health > /dev/null && curl -fsS http://127.0.0.1:9001/rustfs/console/health > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+       
+
 volumes:
   postgres-data:
   mysql-data:
   redis-data:
   rabbitmq-data:
+  rustfs-data:
