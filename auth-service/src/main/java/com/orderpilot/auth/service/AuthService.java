@@ -1,7 +1,10 @@
 package com.orderpilot.auth.service;
 
+import com.orderpilot.auth.api.LoginRequest;
 import com.orderpilot.auth.api.RegisterRequest;
+import com.orderpilot.auth.api.TokenResponse;
 import com.orderpilot.auth.api.UserResponse;
+import com.orderpilot.auth.security.JwtService;
 import com.orderpilot.auth.user.Role;
 import com.orderpilot.auth.user.User;
 import com.orderpilot.auth.user.UserRepository;
@@ -19,10 +22,12 @@ public class AuthService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
-    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtService jwtService) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
     }
 
     @Transactional
@@ -44,5 +49,19 @@ public class AuthService {
         } catch (DataIntegrityViolationException ex) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already registered");
         }
+    }
+
+    @Transactional(readOnly = true)
+    public TokenResponse login(LoginRequest request) {
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password"));
+
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+        }
+
+        JwtService.IssuedToken issued = jwtService.issue(user);
+        return new TokenResponse(issued.value(), "Bearer", issued.expiresAt(), UserResponse.from(user));
     }
 }
