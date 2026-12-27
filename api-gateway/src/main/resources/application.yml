@@ -13,6 +13,13 @@ spring:
               filters:
                 - StripPrefix=2
 
+            - id: catalog-service
+              uri: lb://catalog-service
+              predicates:
+                - Path=/api/catalog/**
+              filters:
+                - StripPrefix=2
+
 server:
   port: 8080
 
