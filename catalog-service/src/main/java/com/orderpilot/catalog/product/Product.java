@@ -56,6 +56,14 @@ public class Product {
         this.active = active;
     }
 
+    public void update(String name, String description, BigDecimal price, String currency, String imageKey) {
+        this.name = name;
+        this.description = description;
+        this.price = price;
+        this.currency = currency;
+        this.imageKey = imageKey;
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
