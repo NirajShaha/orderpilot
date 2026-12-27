@@ -31,3 +31,9 @@ eureka:
       defaultZone: http://localhost:8761/eureka/
   instance:
     prefer-ip-address: true
+
+app:
+  security:
+    jwt:
+      secret: ${JWT_SECRET:orderpilot-local-dev-jwt-secret-change-me-0123456789}
+      issuer: orderpilot-auth
