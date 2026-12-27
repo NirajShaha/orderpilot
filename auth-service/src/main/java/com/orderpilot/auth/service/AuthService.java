@@ -14,6 +14,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import java.util.UUID;
 
 import java.util.Locale;
 
@@ -63,5 +64,12 @@ public class AuthService {
 
         JwtService.IssuedToken issued = jwtService.issue(user);
         return new TokenResponse(issued.value(), "Bearer", issued.expiresAt(), UserResponse.from(user));
+    }
+
+    @Transactional(readOnly = true)
+    public UserResponse getProfile(UUID userId) {
+        return userRepository.findById(userId)
+                .map(UserResponse::from)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
     }
 }
