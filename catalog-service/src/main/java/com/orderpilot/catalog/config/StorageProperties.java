@@ -7,6 +7,7 @@ import java.time.Duration;
 @ConfigurationProperties(prefix = "app.storage")
 public record StorageProperties(
         String endpoint,
+        String publicEndpoint,
         String accessKey,
         String secretKey,
         String region,
