@@ -34,6 +34,10 @@ public class ReservationService {
         return withLock(productId, () -> inventoryService.commit(orderId, productId));
     }
 
+    public Optional<ReservationResponse> commitIfPresent(UUID orderId, Long productId) {
+        return withLock(productId, () -> inventoryService.commitIfPresent(orderId, productId));
+    }
+
     private <T> T withLock(Long productId, Supplier<T> action) {
         String key = lockKey(productId);
         String token = redisLockService.acquire(key);
