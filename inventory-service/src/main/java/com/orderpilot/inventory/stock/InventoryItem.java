@@ -45,6 +45,24 @@ public class InventoryItem {
         this.availableQuantity = availableQuantity;
     }
 
+        public boolean hasEnoughAvailable(int quantity) {
+        return availableQuantity >= quantity;
+    }
+
+    public void reserve(int quantity) {
+        this.availableQuantity -= quantity;
+        this.reservedQuantity += quantity;
+    }
+
+    public void release(int quantity) {
+        this.reservedQuantity -= quantity;
+        this.availableQuantity += quantity;
+    }
+
+    public void commit(int quantity) {
+        this.reservedQuantity -= quantity;
+    }
+
     public Long getProductId() {
         return productId;
     }
