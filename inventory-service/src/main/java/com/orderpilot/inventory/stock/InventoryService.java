@@ -61,7 +61,19 @@ public class InventoryService {
 
     @Transactional
     public ReservationResponse release(UUID orderId, Long productId) {
-        StockReservation reservation = findReservation(orderId, productId);
+        return releaseReservation(findReservation(orderId, productId));
+    }
+
+    @Transactional
+    public Optional<ReservationResponse> releaseIfPresent(UUID orderId, Long productId) {
+        Optional<StockReservation> reservation = stockReservationRepository.findByOrderIdAndProductId(orderId, productId);
+        if (reservation.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(releaseReservation(reservation.get()));
+    }
+
+    private ReservationResponse releaseReservation(StockReservation reservation) {
         if (reservation.getStatus() == ReservationStatus.RELEASED) {
             return ReservationResponse.from(reservation);
         }
@@ -69,7 +81,7 @@ public class InventoryService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Reservation is already committed");
         }
 
-        InventoryItem item = inventoryItemRepository.findByProductIdForUpdate(productId)
+        InventoryItem item = inventoryItemRepository.findByProductIdForUpdate(reservation.getProductId())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, "Inventory record not found"));
         if (item.getReservedQuantity() < reservation.getQuantity()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Reserved quantity is inconsistent");
