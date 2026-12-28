@@ -35,12 +35,12 @@ public class OrderEventListener {
             return;
         }
 
-        if (!"order.created".equals(event.eventType())) {
-            log.debug("Ignoring order event type {}", event.eventType());
-            return;
+        switch (event.eventType()) {
+            case "order.created" -> handleOrderCreated(event);
+            case "order.confirmed" -> handleOrderConfirmed(event);
+            case "order.cancelled" -> handleOrderCancelled(event);
+            default -> log.debug("Ignoring order event type {}", event.eventType());
         }
-
-        handleOrderCreated(event);
     }
 
     private void handleOrderCreated(OrderEvent event) {
@@ -67,5 +67,29 @@ public class OrderEventListener {
 
             eventPublisher.publishFailed(event, reason);
         }
+    }
+
+    private void handleOrderConfirmed(OrderEvent event) {
+        for (OrderEvent.Item item : event.items()) {
+            try {
+                reservationService.commitIfPresent(event.orderId(), item.productId());
+            } catch (Exception ex) {
+                log.warn("Failed to commit reservation for order {} product {}: {}",
+                        event.orderId(), item.productId(), ex.getMessage());
+            }
+        }
+        log.info("Committed stock for order {} ({} items)", event.orderId(), event.items().size());
+    }
+
+    private void handleOrderCancelled(OrderEvent event) {
+        for (OrderEvent.Item item : event.items()) {
+            try {
+                reservationService.releaseIfPresent(event.orderId(), item.productId());
+            } catch (Exception ex) {
+                log.warn("Failed to release reservation for order {} product {}: {}",
+                        event.orderId(), item.productId(), ex.getMessage());
+            }
+        }
+        log.info("Released stock for cancelled order {} ({} items)", event.orderId(), event.items().size());
     }
 }
