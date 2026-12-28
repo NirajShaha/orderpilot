@@ -60,7 +60,7 @@ foreach ($img in $infraImages) {
 Write-Host "Installing ingress-nginx (controller-v1.15.1) ..."
 kubectl apply -f https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/static/provider/kind/deploy.yaml
 if ($LASTEXITCODE -ne 0) { throw "ingress-nginx apply failed" }
-kubectl wait --namespace ingress-nginx --for=condition=Ready pod --selector=app.kubernetes.io/component=controller --timeout=240s
+kubectl -n ingress-nginx rollout status deployment/ingress-nginx-controller --timeout=240s
 if ($LASTEXITCODE -ne 0) { throw "ingress-nginx did not become ready" }
 
 Write-Host "Installing metrics-server (v0.9.2) for HPA ..."
