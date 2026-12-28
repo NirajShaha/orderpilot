@@ -1,5 +1,7 @@
 package com.orderpilot.order.api;
 
+import com.orderpilot.order.invoice.InvoiceService;
+import com.orderpilot.order.invoice.InvoiceUrlResponse;
 import com.orderpilot.order.service.OrderService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -21,9 +23,11 @@ import java.util.UUID;
 public class OrderController {
 
     private final OrderService orderService;
+    private final InvoiceService invoiceService;
 
-    public OrderController(OrderService orderService) {
+    public OrderController(OrderService orderService, InvoiceService invoiceService) {
         this.orderService = orderService;
+        this.invoiceService = invoiceService;
     }
 
     @PostMapping
@@ -42,5 +46,11 @@ public class OrderController {
     public OrderResponse get(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
         boolean admin = "ADMIN".equals(jwt.getClaimAsString("role"));
         return orderService.getForUser(id, UUID.fromString(jwt.getSubject()), admin);
+    }
+
+    @GetMapping("/{id}/invoice-url")
+    public InvoiceUrlResponse invoiceUrl(@PathVariable UUID id, @AuthenticationPrincipal Jwt jwt) {
+        boolean admin = "ADMIN".equals(jwt.getClaimAsString("role"));
+        return invoiceService.getOrCreateInvoiceUrl(id, UUID.fromString(jwt.getSubject()), admin);
     }
 }
