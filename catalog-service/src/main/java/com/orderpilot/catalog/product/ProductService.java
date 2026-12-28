@@ -16,9 +16,11 @@ import java.util.Locale;
 public class ProductService {
 
     private final ProductRepository productRepository;
+    private final ProductImageStorage imageStorage;
 
-    public ProductService(ProductRepository productRepository) {
+    public ProductService(ProductRepository productRepository, ProductImageStorage imageStorage) {
         this.productRepository = productRepository;
+        this.imageStorage = imageStorage;
     }
 
     @Cacheable(cacheNames = CacheConfig.PRODUCTS_CACHE, key = "'all'")
@@ -73,6 +75,38 @@ public class ProductService {
                 trimToNull(request.imageKey())
         );
         return ProductResponse.from(productRepository.saveAndFlush(product));
+    }
+
+    @Transactional(readOnly = true)
+    public ImageUploadUrlResponse createImageUploadUrl(Long productId, String contentType) {
+        find(productId);
+        return imageStorage.createUploadUrl(productId, contentType);
+    }
+
+    @CacheEvict(cacheNames = {CacheConfig.PRODUCTS_CACHE, CacheConfig.PRODUCT_CACHE}, allEntries = true)
+    @Transactional
+    public ProductResponse setImage(Long productId, String imageKey) {
+        Product product = find(productId);
+        String normalizedKey = imageKey.trim();
+        String expectedPrefix = "products/" + productId + "/";
+        if (!normalizedKey.startsWith(expectedPrefix)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "imageKey must start with " + expectedPrefix);
+        }
+        if (!imageStorage.objectExists(normalizedKey)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image object does not exist in storage");
+        }
+        product.updateImageKey(normalizedKey);
+        return ProductResponse.from(productRepository.saveAndFlush(product));
+    }
+
+    @Transactional(readOnly = true)
+    public ProductImageUrlResponse getImageUrl(Long productId) {
+        Product product = find(productId);
+        if (product.getImageKey() == null || product.getImageKey().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Product has no image");
+        }
+        ProductImageStorage.DownloadUrl downloadUrl = imageStorage.createDownloadUrl(product.getImageKey());
+        return new ProductImageUrlResponse(downloadUrl.url(), downloadUrl.expiresInSeconds());
     }
 
     private Product find(Long id) {
