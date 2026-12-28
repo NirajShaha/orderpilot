@@ -25,6 +25,11 @@ spring:
       auto-offset-reset: latest
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:orderpilot}
+    password: ${RABBITMQ_PASSWORD:orderpilot}
 
 server:
   port: 8083
@@ -43,6 +48,8 @@ eureka:
     prefer-ip-address: true
 
 app:
+  order:
+    expiry-delay-ms: ${ORDER_EXPIRY_DELAY_MS:30000}
   security:
     jwt:
       secret: ${JWT_SECRET:orderpilot-local-dev-jwt-secret-change-me-0123456789}

@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.orderpilot.order.messaging.OrderExpiryPublisher;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -29,11 +30,13 @@ public class OrderService {
     private final OrderRepository orderRepository;
     private final CatalogClient catalogClient;
     private final OutboxService outboxService;
+    private final OrderExpiryPublisher orderExpiryPublisher;
 
-    public OrderService(OrderRepository orderRepository, CatalogClient catalogClient, OutboxService outboxService) {
+    public OrderService(OrderRepository orderRepository, CatalogClient catalogClient, OutboxService outboxService, OrderExpiryPublisher orderExpiryPublisher) {
         this.orderRepository = orderRepository;
         this.catalogClient = catalogClient;
         this.outboxService = outboxService;
+        this.orderExpiryPublisher = orderExpiryPublisher;
     }
 
     @Transactional
@@ -69,6 +72,7 @@ public class OrderService {
 
         Order saved = orderRepository.saveAndFlush(order);
         outboxService.enqueueOrderEvent("order.created", saved);
+        orderExpiryPublisher.scheduleExpiry(saved.getId());
         return OrderResponse.from(saved);
     }
 
@@ -126,6 +130,19 @@ public class OrderService {
     @Transactional
     public void onPaymentFailed(UUID orderId) {
         cancelOrder(orderId, "payment.failed");
+    }
+
+    @Transactional
+    public void expireOrder(UUID orderId) {
+        Order order = findForUpdate(orderId);
+        if (order.getStatus() == OrderStatus.CONFIRMED || order.getStatus() == OrderStatus.CANCELLED) {
+            log.info("Ignoring expiry for order {} in status {}", orderId, order.getStatus());
+            return;
+        }
+        order.changeStatus(OrderStatus.CANCELLED);
+        orderRepository.save(order);
+        outboxService.enqueueOrderEvent("order.cancelled", order);
+        log.info("Order {} expired and cancelled", orderId);
     }
 
     private void cancelOrder(UUID orderId, String source) {
