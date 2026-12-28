@@ -1,0 +1,34 @@
+package com.orderpilot.payment.api;
+
+import com.orderpilot.payment.domain.Payment;
+import com.orderpilot.payment.domain.PaymentStatus;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+public record PaymentResponse(
+        UUID id,
+        UUID orderId,
+        BigDecimal amount,
+        String currency,
+        PaymentStatus status,
+        String providerReference,
+        String failureReason,
+        Instant createdAt,
+        Instant updatedAt
+) {
+    public static PaymentResponse from(Payment payment) {
+        return new PaymentResponse(
+                payment.getId(),
+                payment.getOrderId(),
+                payment.getAmount(),
+                payment.getCurrency(),
+                payment.getStatus(),
+                payment.getProviderReference(),
+                payment.getFailureReason(),
+                payment.getCreatedAt(),
+                payment.getUpdatedAt()
+        );
+    }
+}
