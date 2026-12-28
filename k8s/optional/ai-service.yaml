@@ -1,0 +1,97 @@
+# Optional AI service: create the secret first, then apply this file.
+#   kubectl -n orderpilot create secret generic orderpilot-ai-secret \
+#     --from-literal=GEMINI_API_KEY="<your-key>"
+#   kubectl apply -f k8s/optional/ai-service.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-service
+  namespace: orderpilot
+  labels:
+    app: ai-service
+    app.kubernetes.io/part-of: orderpilot
+spec:
+  selector:
+    app: ai-service
+  ports:
+    - name: http
+      port: 8087
+      targetPort: 8087
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-service
+  namespace: orderpilot
+  labels:
+    app: ai-service
+    app.kubernetes.io/part-of: orderpilot
+spec:
+  replicas: 1
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 0
+      maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: ai-service
+  template:
+    metadata:
+      labels:
+        app: ai-service
+        app.kubernetes.io/part-of: orderpilot
+        app.kubernetes.io/component: backend
+    spec:
+      initContainers:
+        - name: wait-for-deps
+          image: busybox:1.37
+          command:
+            - sh
+            - -c
+            - until nc -z discovery-server 8761; do echo waiting for discovery-server; sleep 2; done; until nc -z catalog-service 8082; do echo waiting for catalog-service; sleep 2; done; until nc -z inventory-service 8084; do echo waiting for inventory-service; sleep 2; done; until nc -z order-service 8083; do echo waiting for order-service; sleep 2; done
+      containers:
+        - name: ai-service
+          image: ghcr.io/nirajshaha/orderpilot-ai-service:local
+          imagePullPolicy: IfNotPresent
+          args: ["--eureka.client.service-url.defaultZone=http://discovery-server:8761/eureka/"]
+          ports:
+            - name: http
+              containerPort: 8087
+          envFrom:
+            - configMapRef:
+                name: orderpilot-config
+            - secretRef:
+                name: orderpilot-secrets
+          env:
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: orderpilot-ai-secret
+                  key: GEMINI_API_KEY
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8087
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 120
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8087
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8087
+            periodSeconds: 15
+            timeoutSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 320Mi
+            limits:
+              cpu: "1"
+              memory: 640Mi
