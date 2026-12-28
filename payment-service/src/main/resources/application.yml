@@ -1,4 +1,7 @@
 spring:
+  web:
+    error:
+      include-message: always
   application:
     name: payment-service
   datasource:
