@@ -41,6 +41,13 @@ spring:
               filters:
                 - StripPrefix=1
 
+            - id: ai-service
+              uri: lb://ai-service
+              predicates:
+                - Path=/api/ai/**
+              filters:
+                - StripPrefix=2
+
 server:
   port: 8080
 
