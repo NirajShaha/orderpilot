@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import com.orderpilot.order.outbox.OutboxService;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -22,10 +23,12 @@ public class OrderService {
 
     private final OrderRepository orderRepository;
     private final CatalogClient catalogClient;
+    private final OutboxService outboxService;
 
-    public OrderService(OrderRepository orderRepository, CatalogClient catalogClient) {
+    public OrderService(OrderRepository orderRepository, CatalogClient catalogClient, OutboxService outboxService) {
         this.orderRepository = orderRepository;
         this.catalogClient = catalogClient;
+        this.outboxService = outboxService;
     }
 
     @Transactional
@@ -60,6 +63,7 @@ public class OrderService {
         }
 
         Order saved = orderRepository.saveAndFlush(order);
+        outboxService.enqueueOrderEvent("order.created", saved);
         return OrderResponse.from(saved);
     }
 
