@@ -31,10 +31,13 @@ public class StorageConfig {
                 .build();
     }
 
-    @Bean
+        @Bean
     S3Presigner s3Presigner(StorageProperties properties) {
+        String presignEndpoint = (properties.publicEndpoint() == null || properties.publicEndpoint().isBlank())
+                ? properties.endpoint()
+                : properties.publicEndpoint();
         return S3Presigner.builder()
-                .endpointOverride(URI.create(properties.endpoint()))
+                .endpointOverride(URI.create(presignEndpoint))
                 .region(Region.of(properties.region()))
                 .credentialsProvider(credentials(properties))
                 .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(true).build())

@@ -1,5 +1,22 @@
 name: orderpilot
 
+
+x-app-env: &app-env
+  KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  RABBITMQ_USERNAME: orderpilot
+  RABBITMQ_PASSWORD: orderpilot
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  REDIS_PASSWORD: orderpilot
+  S3_ENDPOINT: http://rustfs:9000
+  S3_PUBLIC_ENDPOINT: http://localhost:9000
+  S3_ACCESS_KEY: orderpilot
+  S3_SECRET_KEY: orderpilot
+  S3_REGION: us-east-1
+  JWT_SECRET: orderpilot-local-dev-jwt-secret-change-me-0123456789
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -119,6 +136,194 @@ services:
       timeout: 10s
       retries: 12
       start_period: 20s
+
+  discovery-server:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: discovery-server
+    container_name: orderpilot-discovery-server
+    environment:
+      TZ: UTC
+
+  auth-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: auth-service
+    container_name: orderpilot-auth-service
+    command: ["--eureka.client.service-url.defaultZone=http://discovery-server:8761/eureka/"]
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/orderpilot_auth
+    depends_on:
+      discovery-server:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+
+  catalog-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: catalog-service
+    container_name: orderpilot-catalog-service
+    command: ["--eureka.client.service-url.defaultZone=http://discovery-server:8761/eureka/"]
+    environment:
+      <<: *app-env
+      DB_URL: "jdbc:mysql://mysql:3306/orderpilot_catalog?sslMode=DISABLED&allowPublicKeyRetrieval=true&serverTimezone=UTC"
+    depends_on:
+      discovery-server:
+        condition: service_started
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  order-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: order-service
+    container_name: orderpilot-order-service
+    command: ["--eureka.client.service-url.defaultZone=http://discovery-server:8761/eureka/"]
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/orderpilot_order
+    depends_on:
+      discovery-server:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+
+  inventory-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: inventory-service
+    container_name: orderpilot-inventory-service
+    command: ["--eureka.client.service-url.defaultZone=http://discovery-server:8761/eureka/"]
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/orderpilot_inventory
+    depends_on:
+      discovery-server:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  payment-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: payment-service
+    container_name: orderpilot-payment-service
+    command: ["--eureka.client.service-url.defaultZone=http://discovery-server:8761/eureka/"]
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/orderpilot_payment
+    depends_on:
+      discovery-server:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+
+  notification-service:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: notification-service
+    container_name: orderpilot-notification-service
+    command: ["--eureka.client.service-url.defaultZone=http://discovery-server:8761/eureka/"]
+    environment:
+      <<: *app-env
+      DB_URL: jdbc:postgresql://postgres:5432/orderpilot_notification
+    depends_on:
+      discovery-server:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  ai-service:
+    profiles: ["ai"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: ai-service
+    container_name: orderpilot-ai-service
+    command: ["--eureka.client.service-url.defaultZone=http://discovery-server:8761/eureka/"]
+    environment:
+      <<: *app-env
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+    depends_on:
+      discovery-server:
+        condition: service_started
+      catalog-service:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+      order-service:
+        condition: service_started
+
+  api-gateway:
+    profiles: ["apps"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        SERVICE: api-gateway
+    container_name: orderpilot-api-gateway
+    command: ["--eureka.client.service-url.defaultZone=http://discovery-server:8761/eureka/"]
+    environment:
+      <<: *app-env
+    ports:
+      - "8080:8080"
+    depends_on:
+      discovery-server:
+        condition: service_started
+      auth-service:
+        condition: service_started
+      catalog-service:
+        condition: service_started
+      order-service:
+        condition: service_started
+      inventory-service:
+        condition: service_started
+      payment-service:
+        condition: service_started
+      notification-service:
+        condition: service_started
        
 
 volumes:
