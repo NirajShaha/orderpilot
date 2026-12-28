@@ -46,4 +46,22 @@ public class ProductController {
     public ProductResponse update(@PathVariable Long id, @Valid @RequestBody ProductRequest request) {
         return productService.update(id, request);
     }
+
+    @PostMapping("/{id}/image-upload-url")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ImageUploadUrlResponse createImageUploadUrl(@PathVariable Long id,
+                                                      @Valid @RequestBody ImageUploadUrlRequest request) {
+        return productService.createImageUploadUrl(id, request.contentType());
+    }
+
+    @PutMapping("/{id}/image")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ProductResponse setImage(@PathVariable Long id, @Valid @RequestBody SetProductImageRequest request) {
+        return productService.setImage(id, request.imageKey());
+    }
+
+    @GetMapping("/{id}/image-url")
+    public ProductImageUrlResponse getImageUrl(@PathVariable Long id) {
+        return productService.getImageUrl(id);
+    }
 }

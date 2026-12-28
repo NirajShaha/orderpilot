@@ -64,6 +64,10 @@ public class Product {
         this.imageKey = imageKey;
     }
 
+    public void updateImageKey(String imageKey) {
+        this.imageKey = imageKey;
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
