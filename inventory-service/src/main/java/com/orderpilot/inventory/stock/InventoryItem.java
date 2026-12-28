@@ -41,6 +41,10 @@ public class InventoryItem {
         this.updatedAt = Instant.now();
     }
 
+    public void updateAvailableQuantity(int availableQuantity) {
+        this.availableQuantity = availableQuantity;
+    }
+
     public Long getProductId() {
         return productId;
     }
