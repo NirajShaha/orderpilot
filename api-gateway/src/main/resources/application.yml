@@ -20,6 +20,13 @@ spring:
               filters:
                 - StripPrefix=2
 
+            - id: inventory-service
+              uri: lb://inventory-service
+              predicates:
+                - Path=/api/inventory/**
+              filters:
+                - StripPrefix=2
+
 server:
   port: 8080
 
