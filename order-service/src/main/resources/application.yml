@@ -4,6 +4,10 @@ spring:
       include-message: always
   application:
     name: order-service
+  cloud:
+    loadbalancer:
+      cache:
+        ttl: 5s
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/orderpilot_order}
     username: ${DB_USERNAME:orderpilot}
@@ -47,6 +51,7 @@ management:
 
 eureka:
   client:
+    registry-fetch-interval-seconds: 5
     service-url:
       defaultZone: http://localhost:8761/eureka/
   instance:
