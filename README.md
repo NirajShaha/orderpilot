@@ -204,7 +204,8 @@ All variables are optional for local development (defaults match Docker Compose)
 | `KAFKA_BOOTSTRAP_SERVERS` | `localhost:9092` (`kafka:29092` in Compose, `kafka:9092` in kind) | order, inventory, payment, notification | Kafka bootstrap |
 | `RABBITMQ_HOST` / `RABBITMQ_PORT` | `localhost` / `5672` | order, notification | RabbitMQ endpoint |
 | `RABBITMQ_USERNAME` / `RABBITMQ_PASSWORD` | `orderpilot` / `orderpilot` | order, notification | RabbitMQ credentials |
-| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | `localhost` / `6379` / `orderpilot` | catalog, inventory | Redis cache and locks |
+| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | `localhost` / `6379` / `orderpilot` | catalog, inventory, auth | Redis cache, locks and login-lockout counters |
+| `LOGIN_MAX_ATTEMPTS` / `LOGIN_LOCK_DURATION` | `5` / `PT15M` | auth | Failed logins before lockout and lockout length (returns `429`) |
 | `S3_ENDPOINT` | `http://localhost:9000` | catalog, order | Container-side RustFS endpoint |
 | `S3_PUBLIC_ENDPOINT` | empty (falls back to `S3_ENDPOINT`) | catalog, order | Browser-facing endpoint for presigned URLs (`http://localhost:9000`) |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_REGION` | `orderpilot` / `orderpilot` / `us-east-1` | catalog, order | S3/RustFS credentials and region |
@@ -225,7 +226,7 @@ All variables are optional for local development (defaults match Docker Compose)
 |---|---|---|---|
 | `orderpilot-postgres` | `postgres:17-alpine` | 5432 | auth, order, inventory, payment, notification databases |
 | `orderpilot-mysql` | `mysql:8.4` | 3306 | catalog database |
-| `orderpilot-redis` | `redis:7.4-alpine` | 6379 | catalog cache, inventory locks |
+| `orderpilot-redis` | `redis:7.4-alpine` | 6379 | catalog cache, inventory locks, auth login lockout |
 | `orderpilot-rabbitmq` | `rabbitmq:4-management-alpine` | 5672, 15672 | delayed order expiry, notification retries/DLQ |
 | `orderpilot-rustfs` | `rustfs/rustfs:1.1.0` | 9000, 9001 | product images and invoice PDFs (S3 API) |
 | `orderpilot-kafka` | `apache/kafka:4.4.0` | 9092 | KRaft broker/controller (order saga events) |
@@ -237,7 +238,7 @@ RabbitMQ UI: http://localhost:15672 (`orderpilot` / `orderpilot`). RustFS consol
 ## Testing
 
 ```powershell
-mvn -B -ntp verify                                  # 90 unit tests (JUnit 5 + Mockito)
+mvn -B -ntp verify                                  # 97 unit tests (JUnit 5 + Mockito)
 cd frontend; bun run lint; bun run build             # ESLint + Next.js production build
 ```
 
@@ -248,7 +249,7 @@ Unit tests cover:
 | `order-service` | 9 | order creation pricing, duplicate products, saga state transitions, expiry |
 | `inventory-service` | 8 | reserve/release/commit, idempotency, insufficient stock |
 | `payment-service` | 5 | mock ledger, idempotency, decline threshold |
-| `auth-service` | 10 | registration/login/profile, duplicate email, HS256 JWT claims and signature |
+| `auth-service` | 17 | registration/login/profile, duplicate email, HS256 JWT claims and signature, Redis login lockout |
 | `catalog-service` | 19 | product CRUD rules, image key validation, presigned URLs, S3 `HEAD` handling |
 | `notification-service` | 24 | event filtering, retries, DLQ transition, RabbitMQ listener behaviour |
 | `ai-service` | 15 | catalog/inventory/order tools, auth forwarding, truncation, error handling |
@@ -272,8 +273,8 @@ See [k8s/README.md](k8s/README.md) for manual steps, HPA checks, AI secret setup
 
 | Workflow | Trigger | Steps |
 |---|---|---|
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | PR, push `main`, manual | **Backend:** Java 25 + Maven verify (90 tests). **Frontend:** Bun 1.5 install + lint + build |
-| [`.github/workflows/cd.yml`](.github/workflows/cd.yml) | push `main`, manual | Matrix build & push of 10 images to GHCR (`sha-<commit>` + `latest`) → start kind on runner → load commit images → install ingress-nginx + metrics-server → `kubectl apply -k k8s` with commit tags → wait rollouts → `scripts/k8s-smoke.sh` (register, promote admin, create product/stock, place order, wait `CONFIRMED`, download invoice PDF from RustFS, verify frontend) |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | PR, push `main`, manual | **Secrets:** gitleaks full-history scan. **Backend:** Java 25 + Maven verify (97 tests). **Frontend:** Bun 1.5 install + `bun audit --production --audit-level=high` + lint + build |
+| [`.github/workflows/cd.yml`](.github/workflows/cd.yml) | push `main`, manual | Matrix build & push of 10 images to GHCR (`sha-<commit>` + `latest`), **Trivy scan** (fixed HIGH/CRITICAL, fails the job on findings) and **CycloneDX SBOM** artifact per image → start kind on runner → load commit images → install ingress-nginx + metrics-server → `kubectl apply -k k8s` with commit tags → wait rollouts → `scripts/k8s-smoke.sh` (register, promote admin, create product/stock, place order, wait `CONFIRMED`, download invoice PDF from RustFS, verify frontend) |
 
 Images published (public repo, GHCR): `ghcr.io/nirajshaha/orderpilot-<service>` for `discovery-server`, `auth-service`, `catalog-service`, `inventory-service`, `order-service`, `payment-service`, `notification-service`, `api-gateway`, `ai-service`, `frontend`.
 
@@ -281,14 +282,14 @@ No paid infrastructure, deploy hooks or secrets are required; the only credentia
 
 ## Security
 
-See [docs/security.md](docs/security.md) for implemented controls and honest gaps. Summary: BCrypt passwords, HS256 JWT validated by every service, `ROLE_ADMIN` method security, ownership checks on orders/invoices, Bean Validation, parameterized JPA, private buckets + short-lived presigned URLs with allow-listed content types, explicit RustFS CORS, no committed secrets. Known limits: shared symmetric JWT secret, token in localStorage, dev-only K8s Secret, mock payment/email, no TLS/rate limiting/image scanning.
+See [docs/security.md](docs/security.md) for implemented controls and honest gaps. Summary: BCrypt passwords, Redis-backed login lockout (5 failures → 15 min `429`), HS256 JWT validated by every service, `ROLE_ADMIN` method security, ownership checks on orders/invoices, Bean Validation, parameterized JPA, private buckets + short-lived presigned URLs with allow-listed content types, explicit RustFS CORS, CSP and security headers on the frontend, gitleaks + `bun audit` in CI, Trivy image scans + CycloneDX SBOMs in CD, Dependabot, no committed secrets. Known limits: shared symmetric JWT secret, token in localStorage, dev-only K8s Secret, mock payment/email, no TLS/global rate limiting, CSP still needs `'unsafe-inline'`/`'unsafe-eval'` for Next.js.
 
 ## Limitations & future work
 
 - **No public cloud deployment:** deliberate zero-cost choice. All cloud labs (EKS/AWS) were replaced with local kind + RustFS; AWS Free-plan lab is optional and deferred.
 - Single-node Kafka/RabbitMQ/DBs and local-path PVCs are local-lab topology, not HA.
 - Mock payment and email providers (failure simulation is supported via env vars).
-- Production hardening path: OIDC + asymmetric keys, secret manager, managed data services, TLS ingress, network policies, OpenTelemetry/Sentry, Trivy image scanning, Testcontainers integration tests.
+- Production hardening path: OIDC + asymmetric keys, secret manager, managed data services, TLS ingress, network policies, OpenTelemetry/Sentry, nonce-based CSP, image signing/admission policy, Testcontainers integration tests.
 
 ## Documentation
 

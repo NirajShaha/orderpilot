@@ -13,8 +13,8 @@
 | Docker | Done | Multi-stage root `Dockerfile` (`ARG SERVICE`), `.dockerignore`, Compose profiles `apps` / `ai`, S3 public endpoint for browser presigned URLs |
 | Frontend | Done | Next.js 16.5 storefront, auth, cart, live orders + invoice download, admin (products/stock/presigned image uploads), AI assistant; CI lint/build job |
 | Kubernetes (kind) | Done | `k8s/` StatefulSets/Deployments/Services/ConfigMap/Secret, initContainers, probes, Ingress, HPA; `k8s/deploy.ps1` |
-| CI/CD | Done | `.github/workflows/ci.yml` (backend 90 tests + frontend lint/build), `.github/workflows/cd.yml` (GHCR images + kind deploy + end-to-end smoke) |
-| Tests | Done | 90 unit tests (order 9, inventory 8, payment 5, auth 10, catalog 19, notification 24, ai 15) |
+| CI/CD | Done | `.github/workflows/ci.yml` (gitleaks + backend 97 tests + `bun audit` + frontend lint/build), `.github/workflows/cd.yml` (GHCR images + Trivy scan/SBOM + kind deploy + end-to-end smoke), Dependabot |
+| Tests | Done | 97 unit tests (order 9, inventory 8, payment 5, auth 17, catalog 19, notification 24, ai 15) |
 | Docs | Done | README, 6 ADRs, runbook, security notes, resume bullets, learning log, k8s README, frontend README |
 | AWS lab | Deferred | Optional and not required; zero-cost local RustFS covers S3 API; no AWS account created |
 
@@ -22,4 +22,4 @@
 
 - No public live URL (full stack too heavy for free tiers); local Compose/kind + GHCR images + CD kind smoke test.
 - Shared HS256 JWT secret, dev-only K8s Secret, mock payment/email, single-node infra, token in localStorage.
-- No cloud/K8s AWS lab, no Trivy image scanning (future work).
+- No cloud/K8s AWS lab. Security hardening in place: Redis login lockout, security headers, gitleaks, `bun audit`, Trivy scans + SBOM, Dependabot; still no TLS, global rate limiting or nonce-based CSP.

@@ -1,0 +1,9 @@
+# Gitleaks configuration for OrderPilot.
+# Uses the default secret rules. Local-dev credentials committed on purpose
+# (e.g. orderpilot/orderpilot in docker-compose.yml and k8s/01-config.yaml)
+# are documented as non-production local values; no real keys are committed.
+
+title = "orderpilot"
+
+[extend]
+useDefault = true

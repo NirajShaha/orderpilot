@@ -36,6 +36,7 @@ class AuthServiceTest {
     private UserRepository userRepository;
     private PasswordEncoder passwordEncoder;
     private JwtService jwtService;
+    private LoginAttemptService loginAttemptService;
     private AuthService authService;
 
     @BeforeEach
@@ -43,7 +44,8 @@ class AuthServiceTest {
         userRepository = mock(UserRepository.class);
         passwordEncoder = mock(PasswordEncoder.class);
         jwtService = mock(JwtService.class);
-        authService = new AuthService(userRepository, passwordEncoder, jwtService);
+        loginAttemptService = mock(LoginAttemptService.class);
+        authService = new AuthService(userRepository, passwordEncoder, jwtService, loginAttemptService);
     }
 
     @Test
@@ -110,6 +112,23 @@ class AuthServiceTest {
         assertEquals(user.getId(), response.user().id());
         assertEquals("ada@example.com", response.user().email());
         assertEquals(Role.ADMIN, response.user().role());
+        verify(loginAttemptService).isLocked("ada@example.com");
+        verify(loginAttemptService).clearFailures("ada@example.com");
+    }
+
+    @Test
+    void loginRejectsLockedAccountWithoutCheckingPasswordOrIssuingToken() {
+        when(loginAttemptService.isLocked("ada@example.com")).thenReturn(true);
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> authService.login(new LoginRequest("ada@example.com", "password123")));
+
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, ex.getStatusCode());
+        assertEquals("Too many failed login attempts. Please try again later.", ex.getReason());
+        verify(userRepository, never()).findByEmail(anyString());
+        verify(passwordEncoder, never()).matches(anyString(), anyString());
+        verify(loginAttemptService, never()).recordFailure(anyString());
+        verifyNoInteractions(jwtService);
     }
 
     @Test
@@ -122,11 +141,13 @@ class AuthServiceTest {
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
         assertEquals("Invalid email or password", ex.getReason());
         verify(passwordEncoder, never()).matches(anyString(), anyString());
+        verify(loginAttemptService).recordFailure("nobody@example.com");
+        verify(loginAttemptService, never()).clearFailures(anyString());
         verifyNoInteractions(jwtService);
     }
 
     @Test
-    void loginRejectsWrongPassword() {
+    void loginRejectsWrongPasswordAndRecordsFailure() {
         User user = new User("ada@example.com", "hashed-password", "Ada Lovelace", Role.CUSTOMER);
         when(userRepository.findByEmail("ada@example.com")).thenReturn(Optional.of(user));
         when(passwordEncoder.matches("wrong-password", "hashed-password")).thenReturn(false);
@@ -136,6 +157,8 @@ class AuthServiceTest {
 
         assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatusCode());
         assertEquals("Invalid email or password", ex.getReason());
+        verify(loginAttemptService).recordFailure("ada@example.com");
+        verify(loginAttemptService, never()).clearFailures(anyString());
         verifyNoInteractions(jwtService);
     }
 
