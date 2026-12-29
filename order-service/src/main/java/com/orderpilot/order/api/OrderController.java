@@ -5,6 +5,7 @@ import com.orderpilot.order.invoice.InvoiceUrlResponse;
 import com.orderpilot.order.service.OrderService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,6 +41,12 @@ public class OrderController {
     @GetMapping
     public List<OrderResponse> list(@AuthenticationPrincipal Jwt jwt) {
         return orderService.listForUser(UUID.fromString(jwt.getSubject()));
+    }
+
+    @GetMapping("/admin")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<OrderResponse> listAll() {
+        return orderService.listAll();
     }
 
     @GetMapping("/{id}")

@@ -15,6 +15,8 @@ import java.util.Locale;
 @Service
 public class ProductService {
 
+    static final long MAX_IMAGE_BYTES = 5L * 1024 * 1024;
+
     private final ProductRepository productRepository;
     private final ProductImageStorage imageStorage;
 
@@ -33,10 +35,26 @@ public class ProductService {
         return new ArrayList<>(products);
     }
 
+    @Transactional(readOnly = true)
+    public List<ProductResponse> listAll() {
+        return productRepository.findAllByOrderByNameAsc()
+                .stream()
+                .map(ProductResponse::from)
+                .toList();
+    }
+
     @Cacheable(cacheNames = CacheConfig.PRODUCT_CACHE, key = "#id")
     @Transactional(readOnly = true)
     public ProductResponse get(Long id) {
         return ProductResponse.from(find(id));
+    }
+
+    @CacheEvict(cacheNames = {CacheConfig.PRODUCTS_CACHE, CacheConfig.PRODUCT_CACHE}, allEntries = true)
+    @Transactional
+    public ProductResponse setActive(Long id, boolean active) {
+        Product product = find(id);
+        product.setActive(active);
+        return ProductResponse.from(productRepository.saveAndFlush(product));
     }
 
     @CacheEvict(cacheNames = {CacheConfig.PRODUCTS_CACHE, CacheConfig.PRODUCT_CACHE}, allEntries = true)
@@ -92,8 +110,12 @@ public class ProductService {
         if (!normalizedKey.startsWith(expectedPrefix)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "imageKey must start with " + expectedPrefix);
         }
-        if (!imageStorage.objectExists(normalizedKey)) {
+        ProductImageStorage.ObjectMetadata metadata = imageStorage.headObject(normalizedKey);
+        if (metadata == null) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image object does not exist in storage");
+        }
+        if (metadata.sizeBytes() > MAX_IMAGE_BYTES) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image must be 5 MB or smaller");
         }
         product.updateImageKey(normalizedKey);
         return ProductResponse.from(productRepository.saveAndFlush(product));

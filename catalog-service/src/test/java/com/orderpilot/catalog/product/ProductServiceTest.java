@@ -50,6 +50,45 @@ class ProductServiceTest {
     }
 
     @Test
+    void listAllReturnsInactiveProductsToo() {
+        Product active = product(1L, "Mouse", "Wireless mouse", "1499.00", "INR", null, true);
+        Product inactive = product(2L, "Old Keyboard", "Legacy keyboard", "999.00", "INR", null, false);
+        when(productRepository.findAllByOrderByNameAsc()).thenReturn(List.of(active, inactive));
+
+        List<ProductResponse> products = productService.listAll();
+
+        assertEquals(2, products.size());
+        assertEquals("Mouse", products.get(0).name());
+        assertEquals("Old Keyboard", products.get(1).name());
+        assertTrue(products.get(0).active());
+        assertEquals(false, products.get(1).active());
+    }
+
+    @Test
+    void setActiveDeactivatesAndReactivatesProduct() {
+        Product product = product(5L, "Mouse", "desc", "10.00", "INR", null, true);
+        when(productRepository.findById(5L)).thenReturn(Optional.of(product));
+        when(productRepository.saveAndFlush(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ProductResponse deactivated = productService.setActive(5L, false);
+        assertEquals(false, deactivated.active());
+
+        ProductResponse reactivated = productService.setActive(5L, true);
+        assertTrue(reactivated.active());
+    }
+
+    @Test
+    void setActiveRejectsMissingProduct() {
+        when(productRepository.findById(99L)).thenReturn(Optional.empty());
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> productService.setActive(99L, false));
+
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatusCode());
+        verify(productRepository, never()).saveAndFlush(any(Product.class));
+    }
+
+    @Test
     void getReturnsProductOrNotFound() {
         Product mouse = product(5L, "Mouse", "Wireless", "1499.00", "INR", null, true);
         when(productRepository.findById(5L)).thenReturn(Optional.of(mouse));
@@ -169,7 +208,7 @@ class ProductServiceTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
         assertEquals("imageKey must start with products/5/", ex.getReason());
-        verify(imageStorage, never()).objectExists(anyString());
+        verify(imageStorage, never()).headObject(anyString());
         verify(productRepository, never()).saveAndFlush(any(Product.class));
     }
 
@@ -177,7 +216,7 @@ class ProductServiceTest {
     void setImageRejectsMissingStorageObject() {
         Product product = product(5L, "Mouse", "desc", "10.00", "INR", null, true);
         when(productRepository.findById(5L)).thenReturn(Optional.of(product));
-        when(imageStorage.objectExists("products/5/key.png")).thenReturn(false);
+        when(imageStorage.headObject("products/5/key.png")).thenReturn(null);
 
         ResponseStatusException ex = assertThrows(ResponseStatusException.class,
                 () -> productService.setImage(5L, "products/5/key.png"));
@@ -188,16 +227,32 @@ class ProductServiceTest {
     }
 
     @Test
+    void setImageRejectsOversizedStorageObject() {
+        Product product = product(5L, "Mouse", "desc", "10.00", "INR", null, true);
+        when(productRepository.findById(5L)).thenReturn(Optional.of(product));
+        when(imageStorage.headObject("products/5/key.png"))
+                .thenReturn(new ProductImageStorage.ObjectMetadata(ProductService.MAX_IMAGE_BYTES + 1, "image/png"));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> productService.setImage(5L, "products/5/key.png"));
+
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatusCode());
+        assertEquals("Image must be 5 MB or smaller", ex.getReason());
+        verify(productRepository, never()).saveAndFlush(any(Product.class));
+    }
+
+    @Test
     void setImageUpdatesProductWhenObjectExists() {
         Product product = product(5L, "Mouse", "desc", "10.00", "INR", null, true);
         when(productRepository.findById(5L)).thenReturn(Optional.of(product));
-        when(imageStorage.objectExists("products/5/key.png")).thenReturn(true);
+        when(imageStorage.headObject("products/5/key.png"))
+                .thenReturn(new ProductImageStorage.ObjectMetadata(1024, "image/png"));
         when(productRepository.saveAndFlush(any(Product.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ProductResponse response = productService.setImage(5L, "  products/5/key.png ");
 
         assertEquals("products/5/key.png", response.imageKey());
-        verify(imageStorage).objectExists("products/5/key.png");
+        verify(imageStorage).headObject("products/5/key.png");
     }
 
     @Test

@@ -21,6 +21,6 @@ public class ChatController {
     @PostMapping
     public ChatResponse chat(@RequestHeader("Authorization") String authorizationHeader,
                              @Valid @RequestBody ChatRequest request) {
-        return new ChatResponse(chatService.chat(request.message(), authorizationHeader));
+        return new ChatResponse(chatService.chat(request.message(), request.history(), authorizationHeader));
     }
 }

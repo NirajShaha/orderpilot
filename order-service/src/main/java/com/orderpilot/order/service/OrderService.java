@@ -85,6 +85,14 @@ public class OrderService {
     }
 
     @Transactional(readOnly = true)
+    public List<OrderResponse> listAll() {
+        return orderRepository.findTop100ByOrderByCreatedAtDesc()
+                .stream()
+                .map(OrderResponse::from)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public OrderResponse getForUser(UUID orderId, UUID userId, boolean admin) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));

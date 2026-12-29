@@ -11,8 +11,8 @@ Next.js 16.5 (App Router, React 19, Tailwind CSS v4) customer & admin UI for Ord
 | `/cart` | Cart with quantities, totals and order placement |
 | `/orders` | Order history with automatic status refresh |
 | `/orders/[id]` | Live saga progress, invoice PDF download |
-| `/admin` | ADMIN only: create/edit products, set stock, upload images (presigned RustFS PUT) |
-| `/assistant` | Spring AI chat assistant (catalog, stock and order tools) |
+| `/admin` | ADMIN only: create/edit/deactivate products, set stock, upload images (presigned RustFS PUT), review recent orders across all customers |
+| `/assistant` | Spring AI chat assistant (catalog, stock and order tools) with markdown rendering and multi-turn history |
 
 All browser requests go to same-origin `/api/...`; Next.js rewrites proxy them to the API gateway (`API_URL`, default `http://localhost:8080`), so the browser never needs CORS against the Java services.
 
@@ -26,6 +26,12 @@ bun dev
 ```
 
 Open http://localhost:3000.
+
+Or run the frontend in Docker instead of Bun (from the repo root):
+
+```powershell
+docker compose --profile apps --profile ai --profile web up -d --build
+```
 
 ```bash
 bun run lint     # ESLint (Next.js config)

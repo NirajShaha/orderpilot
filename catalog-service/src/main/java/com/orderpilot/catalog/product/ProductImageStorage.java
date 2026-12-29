@@ -7,6 +7,7 @@ import org.springframework.web.server.ResponseStatusException;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
@@ -71,23 +72,27 @@ public class ProductImageStorage {
         return new DownloadUrl(url, properties.presignExpiry().toSeconds());
     }
 
-    public boolean objectExists(String objectKey) {
+    public ObjectMetadata headObject(String objectKey) {
         try {
-            s3Client.headObject(HeadObjectRequest.builder()
+            HeadObjectResponse response = s3Client.headObject(HeadObjectRequest.builder()
                     .bucket(properties.productsBucket())
                     .key(objectKey)
                     .build());
-            return true;
+            long size = response.contentLength() == null ? 0L : response.contentLength();
+            return new ObjectMetadata(size, response.contentType());
         } catch (NoSuchKeyException ex) {
-            return false;
+            return null;
         } catch (S3Exception ex) {
             if (ex.statusCode() == 404) {
-                return false;
+                return null;
             }
             throw ex;
         }
     }
 
     public record DownloadUrl(String url, long expiresInSeconds) {
+    }
+
+    public record ObjectMetadata(long sizeBytes, String contentType) {
     }
 }

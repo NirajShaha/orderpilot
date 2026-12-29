@@ -22,3 +22,14 @@
   - Auth now needs Redis, so Compose `depends_on` and the kind initContainer had to wait for Redis too.
   - Next.js CSP needs `'unsafe-inline'` and `'unsafe-eval'`; document that limitation instead of claiming a strict CSP.
 - **Revision question:** Why lock out on failed logins in Redis instead of only returning 401? *401 lets an attacker guess passwords indefinitely; a short-lived Redis counter with TTL blocks online brute force without locking the database or adding a stateful session table.*
+
+## 2026-12-29 — Frontend polish
+
+- **Built:** AI assistant renders markdown (bold, italics, inline code, bullet/numbered lists, headings) and sends up to 10 prior turns as conversation history (`ChatRequest.history`, validated and formatted in `ChatService`); "New chat" button. Admin console gets an Orders tab (latest 100 orders via `GET /orders/admin`, ADMIN only) and product Deactivate/Activate (`PUT /catalog/products/{id}/active`, admin product list includes inactive). Compose `web` profile runs the frontend in Docker. Server-side 5 MB image check on `PUT /products/{id}/image` via S3 `HEAD`. 10 new tests (107 total).
+- **Why:** These were the honest UX gaps from the earlier delivery: single-turn assistant with raw asterisks, admin limited to products, and frontend spread outside Compose.
+- **What broke / lessons:**
+  - Keeping chat history in the browser and sending it per request avoids server-side session state, but the prompt itself must be bounded: `@Size(max = 10)` on history plus a service-level last-10 cap.
+  - Assistant markdown must be rendered as React nodes (no `dangerouslySetInnerHTML`) to avoid turning model output into XSS; the CSP is not a substitute for safe rendering.
+  - Admin product listing could not use the public `/products` endpoint because it filters `active = true`; a separate ADMIN endpoint returns inactive products too.
+  - `SetImage` did a blind `HEAD`; returning `contentLength` from that same call enforces the 5 MB limit server-side without an extra request.
+- **Revision question:** Why not rely only on the browser's 5 MB file-size check? *Clients can be bypassed; the server must validate the stored object's size before attaching it to a product.*

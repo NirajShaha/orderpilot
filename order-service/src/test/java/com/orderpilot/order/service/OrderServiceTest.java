@@ -78,6 +78,18 @@ class OrderServiceTest {
     }
 
     @Test
+    void listAllReturnsRecentOrdersForAdmins() {
+        Order order = existingOrder();
+        when(orderRepository.findTop100ByOrderByCreatedAtDesc()).thenReturn(List.of(order));
+
+        List<OrderResponse> orders = orderService.listAll();
+
+        assertEquals(1, orders.size());
+        assertEquals(order.getId(), orders.get(0).id());
+        assertEquals(OrderStatus.PENDING, orders.get(0).status());
+    }
+
+    @Test
     void inventoryReservedMovesPendingOrderToInventoryReserved() {
         Order order = existingOrder();
         when(orderRepository.findByIdForUpdate(order.getId())).thenReturn(Optional.of(order));

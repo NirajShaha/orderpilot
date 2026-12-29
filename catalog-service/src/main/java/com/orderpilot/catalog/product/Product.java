@@ -68,6 +68,10 @@ public class Product {
         this.imageKey = imageKey;
     }
 
+    public void setActive(boolean active) {
+        this.active = active;
+    }
+
     @PrePersist
     void onCreate() {
         Instant now = Instant.now();
