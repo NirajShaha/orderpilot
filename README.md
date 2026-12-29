@@ -13,8 +13,8 @@
 - **Storefront & cart:** browse products with live stock, search, add to cart, place orders.
 - **Real order saga:** order → inventory reservation → mock payment → confirmation/cancellation, coordinated through Kafka, a transactional outbox and idempotent consumers.
 - **Live order tracking:** the order page polls until `CONFIRMED` or `CANCELLED` and then offers a **PDF invoice** stored in RustFS (short-lived presigned URL).
-- **Self-service admin:** create/edit products, set stock, upload product images directly to RustFS with presigned PUTs.
-- **AI assistant:** Spring AI tool-calling assistant answers catalog, stock and "my orders" questions from live service data (scoped to the signed-in user).
+- **Self-service admin:** create/edit/deactivate products, set stock, upload product images directly to RustFS with presigned PUTs, and review recent orders across all customers.
+- **AI assistant:** Spring AI tool-calling assistant answers catalog, stock and "my orders" questions from live service data (scoped to the signed-in user), renders markdown and remembers recent turns within the browser conversation.
 - **Reliability features:** RabbitMQ delayed order expiry (auto-cancel unconfirmed orders after 30 s), notification retries with dead-letter queue, Redis locks + DB row locks against overselling.
 - **Zero-cost delivery:** Docker Compose profiles, kind manifests with probes/Ingress/HPA, GHCR images, CI + CD pipelines.
 
@@ -138,6 +138,16 @@ Then open **http://localhost:3000**.
 
 > **Heads-up:** if the parallel Maven Docker build starves RabbitMQ/Kafka healthchecks and Compose exits with `dependency failed to start: container orderpilot-rabbitmq is unhealthy`, wait for the build to finish and run `docker compose --profile apps up -d` again (without `--build`). Everything recovers; see [docs/runbook.md](docs/runbook.md).
 
+### One command: everything including the frontend
+
+If you prefer Docker for the frontend too (no Bun needed), enable the `web` profile:
+
+```powershell
+docker compose --profile apps --profile ai --profile web up -d --build
+```
+
+That starts infra + 8 backend services + AI + the Next.js frontend on http://localhost:3000. Drop `--profile ai` if you don't have `GEMINI_API_KEY`, or drop `--profile web` to run the frontend with `bun dev` instead.
+
 ### Optional: AI assistant
 
 ```powershell
@@ -176,8 +186,8 @@ Next.js app in [`frontend/`](frontend/README.md):
 | `/login`, `/register` | Auth (JWT kept in localStorage, validated with `/api/auth/me`) |
 | `/cart` | Quantities, totals, place order (requires sign-in) |
 | `/orders`, `/orders/[id]` | Order history + live saga progress, cancellation banner, invoice download |
-| `/admin` | ADMIN only: create/edit products, set stock, upload images directly to RustFS |
-| `/assistant` | Spring AI chat with suggested prompts and scoped tool calls |
+| `/admin` | ADMIN only: catalog products (create/edit/deactivate), stock, images, and recent orders across all customers |
+| `/assistant` | Spring AI chat with suggested prompts, scoped tool calls, markdown rendering and multi-turn follow-ups |
 
 The browser only talks to same-origin `/api/*`; Next.js rewrites proxy those requests to the gateway (`API_URL`, default `http://localhost:8080`). The browser talks to RustFS directly at `http://localhost:9000` using short-lived presigned URLs.
 
@@ -186,11 +196,11 @@ The browser only talks to same-origin `/api/*`; Next.js rewrites proxy those req
 | Route | Access | Endpoints |
 |---|---|---|
 | `/api/auth/**` | public register/login | `POST /register`, `POST /login`, `GET /me` |
-| `/api/catalog/**` | GET public, writes ADMIN | `GET /products`, `GET /products/{id}`, `POST /products`, `PUT /products/{id}`, `POST /products/{id}/image-upload-url`, `PUT /products/{id}/image`, `GET /products/{id}/image-url` |
+| `/api/catalog/**` | GET public, writes ADMIN | `GET /products`, `GET /products/admin` (ADMIN), `GET /products/{id}`, `POST /products`, `PUT /products/{id}`, `PUT /products/{id}/active` (ADMIN), `POST /products/{id}/image-upload-url`, `PUT /products/{id}/image`, `GET /products/{id}/image-url` |
 | `/api/inventory/**` | GET stock public, writes ADMIN | `GET /stock/{productId}`, `PUT /stock/{productId}`, reservation reserve/release/commit |
-| `/api/orders/**` | authenticated owner/ADMIN | `POST /orders`, `GET /orders`, `GET /orders/{id}`, `GET /orders/{id}/invoice-url` |
+| `/api/orders/**` | authenticated owner/ADMIN | `POST /orders`, `GET /orders`, `GET /orders/admin` (ADMIN, latest 100), `GET /orders/{id}`, `GET /orders/{id}/invoice-url` |
 | `/api/payments/**` | ADMIN | `POST /payments`, `GET /payments/{orderId}` |
-| `/api/ai/**` | authenticated | `POST /chat` |
+| `/api/ai/**` | authenticated | `POST /chat` (optional `history` of up to 10 `{role, content}` turns) |
 
 ## Environment variables
 
@@ -231,14 +241,14 @@ All variables are optional for local development (defaults match Docker Compose)
 | `orderpilot-rustfs` | `rustfs/rustfs:1.1.0` | 9000, 9001 | product images and invoice PDFs (S3 API) |
 | `orderpilot-kafka` | `apache/kafka:4.4.0` | 9092 | KRaft broker/controller (order saga events) |
 
-Compose profiles: default = infra only; `--profile apps` adds the 8 backend services; `--profile ai` adds `ai-service`. `docker compose down` keeps volumes; `down -v` deletes local data.
+Compose profiles: default = infra only; `--profile apps` adds the 8 backend services; `--profile ai` adds `ai-service`; `--profile web` adds the Next.js frontend container (`orderpilot-frontend`, port 3000, builds `frontend/Dockerfile`). `docker compose down` keeps volumes; `down -v` deletes local data.
 
 RabbitMQ UI: http://localhost:15672 (`orderpilot` / `orderpilot`). RustFS console: http://localhost:9001 (`orderpilot` / `orderpilot`).
 
 ## Testing
 
 ```powershell
-mvn -B -ntp verify                                  # 97 unit tests (JUnit 5 + Mockito)
+mvn -B -ntp verify                                  # 107 unit tests (JUnit 5 + Mockito)
 cd frontend; bun run lint; bun run build             # ESLint + Next.js production build
 ```
 
@@ -246,13 +256,13 @@ Unit tests cover:
 
 | Module | Tests | Focus |
 |---|---|---|
-| `order-service` | 9 | order creation pricing, duplicate products, saga state transitions, expiry |
+| `order-service` | 10 | order creation pricing, duplicate products, saga state transitions, expiry, admin order list |
 | `inventory-service` | 8 | reserve/release/commit, idempotency, insufficient stock |
 | `payment-service` | 5 | mock ledger, idempotency, decline threshold |
 | `auth-service` | 17 | registration/login/profile, duplicate email, HS256 JWT claims and signature, Redis login lockout |
-| `catalog-service` | 19 | product CRUD rules, image key validation, presigned URLs, S3 `HEAD` handling |
+| `catalog-service` | 24 | product CRUD rules, activate/deactivate, image key validation, 5 MB size check, presigned URLs, S3 `HEAD` handling |
 | `notification-service` | 24 | event filtering, retries, DLQ transition, RabbitMQ listener behaviour |
-| `ai-service` | 15 | catalog/inventory/order tools, auth forwarding, truncation, error handling |
+| `ai-service` | 19 | catalog/inventory/order tools, auth forwarding, truncation, error handling, conversation history prompt |
 
 End-to-end flows (Playwright against the Docker Compose stack and `scripts/k8s-smoke.sh` in kind CD) verify register → cart → order `CONFIRMED` → invoice PDF → admin product/stock/presigned image upload/edit → AI chat reply.
 
@@ -261,7 +271,7 @@ End-to-end flows (Playwright against the Docker Compose stack and `scripts/k8s-s
 Full manifests live in [`k8s/`](k8s/README.md): StatefulSets + PVCs for Postgres/MySQL/Redis/RabbitMQ/Kafka/RustFS, Deployments + Services for 8 backend services and the frontend, ConfigMap/Secret, dependency initContainers, startup/readiness/liveness probes, Ingress (`/api` → gateway, `/` → frontend), and HPA v2 for gateway/catalog/frontend.
 
 ```powershell
-docker compose --profile apps --profile ai down   # free host ports 8080 and 9000
+docker compose --profile apps --profile ai --profile web down   # free host ports 8080, 9000 and 3000
 .\k8s\deploy.ps1                                  # create cluster, build/load images, install ingress + metrics-server, apply, wait
 # open http://localhost:8080 ; AI: .\k8s\deploy.ps1 -WithAi
 .\k8s\deploy.ps1 -Delete                          # cleanup
@@ -273,10 +283,10 @@ See [k8s/README.md](k8s/README.md) for manual steps, HPA checks, AI secret setup
 
 | Workflow | Trigger | Steps |
 |---|---|---|
-| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | PR, push `main`, manual | **Secrets:** gitleaks full-history scan. **Backend:** Java 25 + Maven verify (97 tests). **Frontend:** Bun 1.5 install + `bun audit --production --audit-level=high` + lint + build |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | PR, push `main`, manual | **Secrets:** gitleaks full-history scan. **Backend:** Java 25 + Maven verify (107 tests). **Frontend:** Bun 1.5 install + `bun audit --production --audit-level=high` + lint + build |
 | [`.github/workflows/cd.yml`](.github/workflows/cd.yml) | push `main`, manual | Matrix build & push of 10 images to GHCR (`sha-<commit>` + `latest`), **Trivy scan** (fixed HIGH/CRITICAL, fails the job on findings) and **CycloneDX SBOM** artifact per image → start kind on runner → load commit images → install ingress-nginx + metrics-server → `kubectl apply -k k8s` with commit tags → wait rollouts → `scripts/k8s-smoke.sh` (register, promote admin, create product/stock, place order, wait `CONFIRMED`, download invoice PDF from RustFS, verify frontend) |
 
-Images published (public repo, GHCR): `ghcr.io/nirajshaha/orderpilot-<service>` for `discovery-server`, `auth-service`, `catalog-service`, `inventory-service`, `order-service`, `payment-service`, `notification-service`, `api-gateway`, `ai-service`, `frontend`.
+Images published to GHCR: `ghcr.io/nirajshaha/orderpilot-<service>` for `discovery-server`, `auth-service`, `catalog-service`, `inventory-service`, `order-service`, `payment-service`, `notification-service`, `api-gateway`, `ai-service`, `frontend`. GitHub Packages for these images are currently private (GitHub's default), so pulling them outside the workflow requires `docker login ghcr.io` or changing package visibility in the repository settings.
 
 No paid infrastructure, deploy hooks or secrets are required; the only credential is the workflow's `GITHUB_TOKEN`.
 
@@ -289,6 +299,8 @@ See [docs/security.md](docs/security.md) for implemented controls and honest gap
 - **No public cloud deployment:** deliberate zero-cost choice. All cloud labs (EKS/AWS) were replaced with local kind + RustFS; AWS Free-plan lab is optional and deferred.
 - Single-node Kafka/RabbitMQ/DBs and local-path PVCs are local-lab topology, not HA.
 - Mock payment and email providers (failure simulation is supported via env vars).
+- Admin console covers catalog products/stock/images and the 100 most recent orders; there are no admin UI screens for payments or notifications (use the APIs/logs/DB). Product and order lists are not paginated.
+- Assistant conversation history is kept in the browser tab only (sent back as up to 10 turns per request); there is no server-side chat memory or streaming, and a page reload starts a new chat.
 - Production hardening path: OIDC + asymmetric keys, secret manager, managed data services, TLS ingress, network policies, OpenTelemetry/Sentry, nonce-based CSP, image signing/admission policy, Testcontainers integration tests.
 
 ## Documentation

@@ -14,6 +14,9 @@ docker compose --profile apps up -d --build
 # 3. Optional: AI assistant (needs GEMINI_API_KEY in this shell)
 $env:GEMINI_API_KEY = ((Get-Content ..\nightcli\.env | Where-Object { $_ -match '^\s*GEMINI_API_KEY\s*=' } | Select-Object -First 1) -split '=', 2)[1].Trim().Trim('"').Trim("'")
 docker compose --profile apps --profile ai up -d --build
+
+# 4. Optional: run the frontend in Docker instead of `bun dev`
+docker compose --profile apps --profile ai --profile web up -d --build
 ```
 
 | Entry point | URL |
@@ -63,7 +66,7 @@ curl.exe -s -o "$env:TEMP\invoice.pdf" -w "%{http_code} %{content_type}`n" "$($i
 ### Reset local data
 
 ```powershell
-docker compose --profile apps --profile ai down -v   # WARNING: deletes Postgres/MySQL/Kafka/RustFS/Redis/RabbitMQ volumes
+docker compose --profile apps --profile ai --profile web down -v   # WARNING: deletes Postgres/MySQL/Kafka/RustFS/Redis/RabbitMQ volumes
 docker compose up -d
 ```
 
@@ -78,8 +81,8 @@ docker exec orderpilot-postgres psql -U orderpilot -d orderpilot_auth -c "UPDATE
 ## 2. Kubernetes (kind)
 
 ```powershell
-# Free ports 8080/9000 used by Compose
-docker compose --profile apps --profile ai down
+# Free ports 8080/9000 (and 3000) used by Compose
+docker compose --profile apps --profile ai --profile web down
 
 # One-command deploy: creates kind cluster, builds/loads images, installs ingress-nginx + metrics-server, applies k8s/
 .\k8s\deploy.ps1
@@ -101,8 +104,8 @@ kubectl -n orderpilot rollout status deployment/<name>
 
 | Workflow | Trigger | What it does |
 |---|---|---|
-| `CI` (`.github/workflows/ci.yml`) | PR, push to `main`, manual | Backend `mvn -B -ntp verify` (90 unit tests) + frontend `bun run lint` + `bun run build` |
-| `CD` (`.github/workflows/cd.yml`) | push to `main`, manual | Matrix build + push of 10 images to GHCR (`sha-<commit>`, `latest`) → kind cluster on runner → load commit images → apply `k8s/` with commit tag → wait rollouts → `scripts/k8s-smoke.sh` full order + invoice check |
+| `CI` (`.github/workflows/ci.yml`) | PR, push to `main`, manual | gitleaks full-history scan + backend `mvn -B -ntp verify` (107 unit tests) + frontend `bun audit --production --audit-level=high`, `bun run lint`, `bun run build` |
+| `CD` (`.github/workflows/cd.yml`) | push to `main`, manual | Matrix build + push of 10 images to GHCR (`sha-<commit>`, `latest`), **Trivy** HIGH/CRITICAL scan + CycloneDX SBOM per image → kind cluster on runner → load commit images → apply `k8s/` with commit tag → wait rollouts → `scripts/k8s-smoke.sh` full order + invoice check |
 
 Failure triage:
 - **Image build job failed:** open the matrix job log; backend jobs build the corresponding Maven module, frontend job builds `frontend/Dockerfile`.

@@ -16,7 +16,7 @@ The project must demonstrate a realistic polyglot persistence and messaging stac
   - notification delivery: retry queue with TTL and `max-attempts`, dead-letter queue after exhaustion
 - **Databases:** PostgreSQL holds auth, order, inventory, payment and notification schemas (separate logical databases); MySQL holds the catalog because it is a natural fit for product data and keeps the polyglot requirement honest. Flyway owns all schema migrations; Hibernate runs with `ddl-auto: validate`.
 - **Redis:** product read cache in catalog and short-lived distributed locks (`lock:inventory:{productId}`) in inventory.
-- **Docker Compose:** infra services always on; backend services under `--profile apps`; `ai-service` under `--profile ai` so the stack can start without a Gemini key.
+- **Docker Compose:** infra services always on; backend services under `--profile apps`; `ai-service` under `--profile ai` so the stack can start without a Gemini key; the Next.js frontend is under an optional `--profile web` (default remains running it locally with Bun for dev).
 
 ## Consequences
 

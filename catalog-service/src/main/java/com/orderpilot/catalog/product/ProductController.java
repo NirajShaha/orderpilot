@@ -29,6 +29,12 @@ public class ProductController {
         return productService.listActive();
     }
 
+    @GetMapping("/admin")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<ProductResponse> listAll() {
+        return productService.listAll();
+    }
+
     @GetMapping("/{id}")
     public ProductResponse get(@PathVariable Long id) {
         return productService.get(id);
@@ -45,6 +51,12 @@ public class ProductController {
     @PreAuthorize("hasRole('ADMIN')")
     public ProductResponse update(@PathVariable Long id, @Valid @RequestBody ProductRequest request) {
         return productService.update(id, request);
+    }
+
+    @PutMapping("/{id}/active")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ProductResponse setActive(@PathVariable Long id, @Valid @RequestBody ProductActiveRequest request) {
+        return productService.setActive(id, request.active());
     }
 
     @PostMapping("/{id}/image-upload-url")

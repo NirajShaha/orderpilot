@@ -1,7 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { AlertCircle, Bot, Loader2, Send, Sparkles } from "lucide-react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
+import { AlertCircle, Bot, Loader2, Send, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -17,27 +24,127 @@ interface ChatMessage {
   error?: boolean;
 }
 
+const INLINE_TOKEN = /(\*\*[^*\n]+\*\*|__[^_\n]+__|\*[^*\n]+\*|_[^_\n]+_|`[^`\n]+`)/;
+
+function renderInline(text: string): ReactNode[] {
+  return text
+    .split(INLINE_TOKEN)
+    .filter((part) => part.length > 0)
+    .map((part, index) => {
+      if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+        return (
+          <strong key={index} className="font-semibold text-slate-900">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      if (part.startsWith("__") && part.endsWith("__") && part.length > 4) {
+        return (
+          <strong key={index} className="font-semibold text-slate-900">
+            {part.slice(2, -2)}
+          </strong>
+        );
+      }
+      if (
+        ((part.startsWith("*") && part.endsWith("*")) ||
+          (part.startsWith("_") && part.endsWith("_"))) &&
+        part.length > 2
+      ) {
+        return (
+          <em key={index} className="italic">
+            {part.slice(1, -1)}
+          </em>
+        );
+      }
+      if (part.startsWith("`") && part.endsWith("`") && part.length > 2) {
+        return (
+          <code
+            key={index}
+            className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.85em] text-slate-800"
+          >
+            {part.slice(1, -1)}
+          </code>
+        );
+      }
+      return <span key={index}>{part}</span>;
+    });
+}
+
 function RichText({ text }: { text: string }) {
-  return (
-    <span className="space-y-1">
-      {text.split("\n").map((line, lineIndex) => (
-        <span key={lineIndex} className="block min-h-[0.5rem]">
-          {line
-            .split(/(\*\*[^*]+\*\*)/g)
-            .filter(Boolean)
-            .map((part, partIndex) =>
-              part.startsWith("**") && part.endsWith("**") ? (
-                <strong key={partIndex} className="font-semibold text-slate-900">
-                  {part.slice(2, -2)}
-                </strong>
-              ) : (
-                <span key={partIndex}>{part}</span>
-              ),
-            )}
-        </span>
-      ))}
-    </span>
-  );
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const blocks: ReactNode[] = [];
+  let list: { ordered: boolean; items: string[] } | null = null;
+  let listKey = 0;
+
+  const flushList = () => {
+    if (!list) {
+      return;
+    }
+    const current = list;
+    list = null;
+    const Tag = current.ordered ? "ol" : "ul";
+    blocks.push(
+      <Tag
+        key={`list-${listKey++}`}
+        className={cn(
+          "my-1 space-y-1 pl-5",
+          current.ordered ? "list-decimal" : "list-disc",
+        )}
+      >
+        {current.items.map((item, itemIndex) => (
+          <li key={itemIndex} className="pl-0.5">
+            {renderInline(item)}
+          </li>
+        ))}
+      </Tag>,
+    );
+  };
+
+  lines.forEach((rawLine, lineIndex) => {
+    const line = rawLine.trimEnd();
+    const bullet = line.match(/^\s*[-*•]\s+(.*)$/);
+    const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+    const heading = line.match(/^\s*#{1,6}\s+(.*)$/);
+
+    if (bullet) {
+      if (!list || list.ordered) {
+        flushList();
+        list = { ordered: false, items: [] };
+      }
+      list.items.push(bullet[1]);
+      return;
+    }
+    if (numbered) {
+      if (!list || !list.ordered) {
+        flushList();
+        list = { ordered: true, items: [] };
+      }
+      list.items.push(numbered[1]);
+      return;
+    }
+
+    flushList();
+    if (!line.trim()) {
+      blocks.push(<div key={`space-${lineIndex}`} className="h-2" aria-hidden="true" />);
+      return;
+    }
+    if (heading) {
+      blocks.push(
+        <p key={`line-${lineIndex}`} className="font-semibold text-slate-900">
+          {renderInline(heading[1])}
+        </p>,
+      );
+      return;
+    }
+    blocks.push(
+      <p key={`line-${lineIndex}`} className="leading-relaxed">
+        {renderInline(line)}
+      </p>,
+    );
+  });
+
+  flushList();
+  return <div className="space-y-0.5">{blocks}</div>;
 }
 
 const SUGGESTIONS = [
@@ -63,12 +170,20 @@ export default function AssistantPage() {
     if (!content || sending || !token) {
       return;
     }
+    const history = messages
+      .filter((message) => !message.error)
+      .slice(-10)
+      .map((message) => ({ role: message.role, content: message.content }));
     const id = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
     setMessages((current) => [...current, { id, role: "user", content }]);
     setInput("");
     setSending(true);
     try {
-      const response = await apiPost<ChatResponse>("/ai/chat", { message: content }, { token });
+      const response = await apiPost<ChatResponse>(
+        "/ai/chat",
+        { message: content, history },
+        { token },
+      );
       setMessages((current) => [
         ...current,
         {
@@ -90,6 +205,14 @@ export default function AssistantPage() {
     } finally {
       setSending(false);
     }
+  }
+
+  function clearConversation() {
+    if (sending) {
+      return;
+    }
+    setMessages([]);
+    setInput("");
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -143,9 +266,24 @@ export default function AssistantPage() {
               Reads catalog, inventory and your orders through service tools
             </p>
           </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={clearConversation}
+            disabled={sending || messages.length === 0}
+            className="ml-auto"
+            title="Clear this conversation"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">New chat</span>
+          </Button>
         </div>
 
-        <div className="flex-1 space-y-4 overflow-y-auto bg-slate-50/60 px-4 py-5 sm:px-5">
+        <div
+          className="flex-1 space-y-4 overflow-y-auto bg-slate-50/60 px-4 py-5 sm:px-5"
+          aria-live="polite"
+        >
           {messages.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center">
               <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-100 to-violet-100 text-indigo-600">
@@ -191,7 +329,7 @@ export default function AssistantPage() {
                     </span>
                     <div
                       className={cn(
-                        "max-w-[85%] whitespace-pre-wrap rounded-2xl rounded-bl-md border px-4 py-2.5 text-sm leading-relaxed shadow-sm",
+                        "max-w-[85%] rounded-2xl rounded-bl-md border px-4 py-2.5 text-sm leading-relaxed shadow-sm",
                         message.error
                           ? "border-rose-200 bg-rose-50 text-rose-700"
                           : "border-slate-200 bg-white text-slate-700",
@@ -262,8 +400,8 @@ export default function AssistantPage() {
             </Button>
           </div>
           <p className="mt-2 text-xs text-slate-400">
-            Enter to send · Shift + Enter for a new line. Answers come from live service data
-            scoped to your account.
+            Enter to send · Shift + Enter for a new line. Follow-up questions remember this
+            conversation; answers come from live service data scoped to your account.
           </p>
         </form>
       </Card>

@@ -4,14 +4,19 @@ import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
+  Archive,
+  Boxes,
+  ClipboardList,
+  Lightbulb,
   Loader2,
   Pencil,
   Plus,
   RefreshCw,
+  RotateCcw,
   ShieldAlert,
-  Lightbulb,
 } from "lucide-react";
 import { toast } from "sonner";
+import { AdminOrdersPanel } from "@/app/admin/orders-panel";
 import { ProductImage } from "@/components/product-image";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -225,6 +230,7 @@ function AdminProductCard({
     currency: product.currency,
   });
   const [saving, setSaving] = useState(false);
+  const [savingActive, setSavingActive] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
 
   const [stock, setStock] = useState<Stock | null>(null);
@@ -292,6 +298,23 @@ function AdminProductCard({
       setEditError(errorMessage(err));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function toggleActive() {
+    setSavingActive(true);
+    try {
+      const updated = await apiPut<Product>(
+        `/catalog/products/${product.id}/active`,
+        { active: !product.active },
+        { token },
+      );
+      onUpdated(updated);
+      toast.success(updated.active ? "Product reactivated" : "Product deactivated");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSavingActive(false);
     }
   }
 
@@ -367,7 +390,10 @@ function AdminProductCard({
   }
 
   return (
-    <Card className="p-4 sm:p-5" data-product-id={product.id}>
+    <Card
+      className={cn("p-4 sm:p-5", !product.active && "border-amber-200 bg-amber-50/30")}
+      data-product-id={product.id}
+    >
       <div className="flex flex-col gap-4 sm:flex-row">
         <ProductImage
           productId={product.id}
@@ -453,17 +479,54 @@ function AdminProductCard({
             <>
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="font-semibold text-slate-900">{product.name}</h3>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="font-semibold text-slate-900">{product.name}</h3>
+                    {!product.active ? (
+                      <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700">
+                        Inactive
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="mt-0.5 text-sm font-medium text-indigo-600">
                     {formatMoney(product.price, product.currency)}
                   </p>
                 </div>
-                <Button variant="secondary" size="sm" onClick={startEditing}>
-                  <Pencil className="h-3.5 w-3.5" /> Edit
-                </Button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={startEditing}
+                    disabled={savingActive}
+                  >
+                    <Pencil className="h-3.5 w-3.5" /> Edit
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void toggleActive()}
+                    disabled={savingActive}
+                    title={
+                      product.active
+                        ? "Hide from the storefront and block new orders"
+                        : "Show again in the storefront"
+                    }
+                  >
+                    {savingActive ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : product.active ? (
+                      <Archive className="h-3.5 w-3.5" />
+                    ) : (
+                      <RotateCcw className="h-3.5 w-3.5" />
+                    )}
+                    {product.active ? "Deactivate" : "Activate"}
+                  </Button>
+                </div>
               </div>
               <p className="mt-2 text-sm leading-relaxed text-slate-500">{product.description}</p>
-              <p className="mt-1 text-xs text-slate-400">Product ID {product.id}</p>
+              <p className="mt-1 text-xs text-slate-400">
+                Product ID {product.id}
+                {product.active ? "" : " · hidden from storefront; existing orders are unaffected"}
+              </p>
             </>
           )}
 
@@ -534,13 +597,14 @@ export default function AdminPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [tab, setTab] = useState<"catalog" | "orders">("catalog");
 
   useEffect(() => {
     if (!token) {
       return;
     }
     let cancelled = false;
-    apiGet<Product[]>("/catalog/products", { token })
+    apiGet<Product[]>("/catalog/products/admin", { token })
       .then((data) => {
         if (cancelled) {
           return;
@@ -613,16 +677,52 @@ export default function AdminPage() {
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Catalog admin</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">Admin console</h1>
           <p className="mt-1 text-sm text-slate-500">
-            Create products, set stock levels and upload product images.
+            Manage catalog products, stock and images, and review orders across all customers.
           </p>
         </div>
-        <Button variant="secondary" size="sm" onClick={refresh} disabled={loading}>
-          <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} /> Refresh
-        </Button>
+        {tab === "catalog" ? (
+          <Button variant="secondary" size="sm" onClick={refresh} disabled={loading}>
+            <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} /> Refresh
+          </Button>
+        ) : null}
       </div>
 
+      <div className="mt-5 inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setTab("catalog")}
+          aria-pressed={tab === "catalog"}
+          className={cn(
+            "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition",
+            tab === "catalog"
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "text-slate-600 hover:bg-slate-50",
+          )}
+        >
+          <Boxes className="h-4 w-4" /> Catalog
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab("orders")}
+          aria-pressed={tab === "orders"}
+          className={cn(
+            "inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition",
+            tab === "orders"
+              ? "bg-indigo-600 text-white shadow-sm"
+              : "text-slate-600 hover:bg-slate-50",
+          )}
+        >
+          <ClipboardList className="h-4 w-4" /> Orders
+        </button>
+      </div>
+
+      {tab === "orders" ? (
+        <div className="mt-6">
+          <AdminOrdersPanel token={token} />
+        </div>
+      ) : (
       <div className="mt-6 grid items-start gap-6 lg:grid-cols-[320px_1fr]">
         <NewProductForm token={token} onCreated={handleCreated} />
 
@@ -685,6 +785,7 @@ export default function AdminPage() {
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

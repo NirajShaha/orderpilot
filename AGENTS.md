@@ -27,16 +27,17 @@ Event-driven order, inventory and fulfillment platform. Zero-cost portfolio proj
 ## Commands
 
 ```powershell
-# Backend tests (97 tests)
+# Backend tests (107 tests)
 mvn -B -ntp verify
 
 # Frontend
 cd frontend; bun install; bun run lint; bun run build; bun dev
 
-# Local stack (infra always; apps under profile; ai needs GEMINI_API_KEY)
+# Local stack (infra always; apps under profile; ai needs GEMINI_API_KEY; web adds containerised frontend)
 docker compose up -d
 docker compose --profile apps up -d --build
 docker compose --profile apps --profile ai up -d --build
+docker compose --profile apps --profile ai --profile web up -d --build
 
 # kind deployment
 .\k8s\deploy.ps1            # or -SkipBuild / -WithAi / -Delete

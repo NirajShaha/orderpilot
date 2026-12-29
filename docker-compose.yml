@@ -328,7 +328,17 @@ services:
         condition: service_started
       notification-service:
         condition: service_started
-       
+
+  frontend:
+    profiles: ["web"]
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: orderpilot-frontend
+    environment:
+      API_URL: http://api-gateway:8080
+    ports:
+      - "3000:3000"
 
 volumes:
   postgres-data:

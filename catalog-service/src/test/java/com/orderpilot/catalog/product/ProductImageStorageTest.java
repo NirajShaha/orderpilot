@@ -23,7 +23,7 @@ import java.net.URI;
 import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -101,28 +101,43 @@ class ProductImageStorageTest {
     }
 
     @Test
-    void objectExistsReturnsTrueWhenHeadSucceeds() {
-        when(s3Client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder().build());
+    void headObjectReturnsSizeAndContentTypeWhenHeadSucceeds() {
+        when(s3Client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder()
+                .contentLength(2048L)
+                .contentType("image/png")
+                .build());
 
-        assertTrue(storage.objectExists("products/5/key.png"));
+        ProductImageStorage.ObjectMetadata metadata = storage.headObject("products/5/key.png");
+
+        assertEquals(2048L, metadata.sizeBytes());
+        assertEquals("image/png", metadata.contentType());
     }
 
     @Test
-    void objectExistsReturnsFalseForMissingKeyOr404() {
+    void headObjectDefaultsMissingContentLengthToZero() {
+        when(s3Client.headObject(any(HeadObjectRequest.class))).thenReturn(HeadObjectResponse.builder().build());
+
+        ProductImageStorage.ObjectMetadata metadata = storage.headObject("products/5/key.png");
+
+        assertEquals(0L, metadata.sizeBytes());
+    }
+
+    @Test
+    void headObjectReturnsNullForMissingKeyOr404() {
         when(s3Client.headObject(any(HeadObjectRequest.class)))
                 .thenThrow(NoSuchKeyException.builder().message("missing").build())
                 .thenThrow(S3Exception.builder().statusCode(404).message("not found").build());
 
-        assertFalse(storage.objectExists("products/5/missing.png"));
-        assertFalse(storage.objectExists("products/5/missing.png"));
+        assertNull(storage.headObject("products/5/missing.png"));
+        assertNull(storage.headObject("products/5/missing.png"));
     }
 
     @Test
-    void objectExistsRethrowsUnexpectedStorageErrors() {
+    void headObjectRethrowsUnexpectedStorageErrors() {
         when(s3Client.headObject(any(HeadObjectRequest.class)))
                 .thenThrow(S3Exception.builder().statusCode(500).message("boom").build());
 
-        S3Exception ex = assertThrows(S3Exception.class, () -> storage.objectExists("products/5/key.png"));
+        S3Exception ex = assertThrows(S3Exception.class, () -> storage.headObject("products/5/key.png"));
         assertEquals(500, ex.statusCode());
     }
 }
