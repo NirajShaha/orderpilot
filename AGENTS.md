@@ -27,7 +27,7 @@ Event-driven order, inventory and fulfillment platform. Zero-cost portfolio proj
 ## Commands
 
 ```powershell
-# Backend tests (90 tests)
+# Backend tests (97 tests)
 mvn -B -ntp verify
 
 # Frontend

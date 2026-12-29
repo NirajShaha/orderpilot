@@ -7,7 +7,8 @@ RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -pl "${SERVICE}" -am -DskipT
 
 FROM eclipse-temurin:25-jre-alpine AS runtime
 WORKDIR /app
-RUN addgroup -S app && adduser -S app -G app
+RUN apk upgrade --no-cache \
+    && addgroup -S app && adduser -S app -G app
 COPY --from=build /workspace/app.jar /app/app.jar
 USER app
 EXPOSE 8080

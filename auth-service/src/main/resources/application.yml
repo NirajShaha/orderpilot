@@ -14,6 +14,11 @@ spring:
     open-in-view: false
   flyway:
     enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:orderpilot}
 
 server:
   port: 8081
@@ -38,3 +43,6 @@ app:
       secret: ${JWT_SECRET:orderpilot-local-dev-jwt-secret-change-me-0123456789}
       issuer: orderpilot-auth
       access-token-ttl: PT1H
+    login:
+      max-attempts: ${LOGIN_MAX_ATTEMPTS:5}
+      lock-duration: ${LOGIN_LOCK_DURATION:PT15M}
