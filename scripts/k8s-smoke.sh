@@ -8,19 +8,31 @@ ADMIN_EMAIL="ci-admin-${SUFFIX}@example.com"
 CUSTOMER_EMAIL="ci-customer-${SUFFIX}@example.com"
 PASSWORD="password123"
 
-echo "Waiting for OrderPilot API at ${BASE_URL} ..."
-ready=0
-for _ in $(seq 1 60); do
-  if curl -fsS --max-time 5 "${BASE_URL}/api/catalog/products" > /dev/null 2>&1; then
-    ready=1
-    break
-  fi
-  sleep 5
-done
-if [ "${ready}" -ne 1 ]; then
-  echo "API did not become ready at ${BASE_URL}" >&2
-  exit 1
-fi
+wait_for_code() {
+  local url="$1"
+  local expected="$2"
+  local label="$3"
+  local code="000"
+  for _ in $(seq 1 60); do
+    code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "${url}" || true)"
+    if [ "${code}" = "${expected}" ]; then
+      echo "  ${label} ready (HTTP ${code})"
+      return 0
+    fi
+    sleep 3
+  done
+  echo "${label} did not return HTTP ${expected} at ${url} (last: ${code})" >&2
+  return 1
+}
+
+echo "Waiting for OrderPilot API and Eureka routes at ${BASE_URL} ..."
+wait_for_code "${BASE_URL}/api/auth/me" 401 "auth-service"
+wait_for_code "${BASE_URL}/api/catalog/products" 200 "catalog-service"
+wait_for_code "${BASE_URL}/api/inventory/stock/1" 200 "inventory-service"
+wait_for_code "${BASE_URL}/api/orders" 401 "order-service"
+wait_for_code "${BASE_URL}/api/payments/00000000-0000-0000-0000-000000000000" 401 "payment-service"
+# Let each service's Eureka client refresh once so order-service knows catalog-service.
+sleep 6
 
 echo "Registering admin and customer ..."
 curl -fsS -X POST "${BASE_URL}/api/auth/register" \
