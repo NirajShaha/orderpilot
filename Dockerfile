@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM maven:3.10.3-eclipse-temurin-25-alpine AS build
+FROM maven:3-eclipse-temurin-27-alpine AS build
 WORKDIR /workspace
 COPY . .
 ARG SERVICE
